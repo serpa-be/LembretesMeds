@@ -40,6 +40,17 @@ final class Medication {
     var startDate: Date
     var lastReconciledAt: Date
 
+    // --- v1.1: campos novos. Valores por defeito NA DECLARAÇÃO => migração leve segura ---
+    var generico: String = ""
+    var controlarStock: Bool = false
+    var stockAtual: Int = 0
+    var stockMinimoAlerta: Int = 20
+    var quantidadePorToma: Int = 1
+
+    var stockBaixo: Bool { controlarStock && stockAtual <= stockMinimoAlerta }
+    var stockEsgotado: Bool { controlarStock && stockAtual <= 0 }
+    var stockTexto: String { stockEsgotado ? "Sem stock" : "Stock baixo: \(stockAtual)" }
+
     var kind: ScheduleKind {
         get { ScheduleKind(rawValue: kindRaw) ?? .daily }
         set { kindRaw = newValue.rawValue }
@@ -140,6 +151,7 @@ final class DoseLog {
     var actionDate: Date?
     var snoozedUntil: Date?
     var snoozeCount: Int
+    var stockDeduzido: Int = 0   // v1.1: unidades descontadas nesta toma (para desfazer com exatidão)
 
     var status: DoseStatus {
         get { DoseStatus(rawValue: statusRaw) ?? .missed }

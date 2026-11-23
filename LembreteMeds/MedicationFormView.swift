@@ -21,8 +21,13 @@ struct MedicationFormView: View {
     let medication: Medication?
 
     @State private var name = ""
+    @State private var generico = ""
     @State private var dosage = ""
     @State private var notes = ""
+    @State private var controlarStock = false
+    @State private var stockAtual = 0
+    @State private var stockMinimo = 20
+    @State private var quantidadePorToma = 1
     @State private var kind: ScheduleKind = .daily
     @State private var times: [TimeEntry] = [TimeEntry(minutes: 8 * 60)]
     @State private var weekdays: Set<Int> = [2, 3, 4, 5, 6]
@@ -35,8 +40,13 @@ struct MedicationFormView: View {
         self.medication = medication
         guard let m = medication else { return }
         _name = State(initialValue: m.name)
+        _generico = State(initialValue: m.generico)
         _dosage = State(initialValue: m.dosage)
         _notes = State(initialValue: m.notes)
+        _controlarStock = State(initialValue: m.controlarStock)
+        _stockAtual = State(initialValue: m.stockAtual)
+        _stockMinimo = State(initialValue: m.stockMinimoAlerta)
+        _quantidadePorToma = State(initialValue: m.quantidadePorToma)
         _kind = State(initialValue: m.kind)
         _times = State(initialValue: m.timesOfDay.isEmpty
                        ? [TimeEntry(minutes: 8 * 60)]
@@ -51,7 +61,8 @@ struct MedicationFormView: View {
     var body: some View {
         Form {
             Section("Medicamento") {
-                TextField("Nome (ex.: Ibuprofeno)", text: $name)
+                TextField("Nome (ex.: Brufen)", text: $name)
+                TextField("Genérico (opcional, ex.: Ibuprofeno)", text: $generico)
                 TextField("Dosagem (ex.: 500 mg)", text: $dosage)
                 TextField("Notas (ex.: após as refeições)", text: $notes, axis: .vertical)
             }
@@ -93,6 +104,44 @@ struct MedicationFormView: View {
                     Button("Adicionar hora", systemImage: "plus.circle.fill") {
                         times.append(TimeEntry(minutes: 12 * 60))
                     }
+                }
+            }
+
+            Section {
+                Toggle("Controlar stock", isOn: $controlarStock)
+                if controlarStock {
+                    HStack {
+                        Text("Stock atual")
+                        Spacer()
+                        TextField("0", value: $stockAtual, format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
+                    HStack {
+                        Text("Repor")
+                        Spacer()
+                        Button("+20") { stockAtual = min(max(stockAtual, 0) + 20, 9999) }
+                            .buttonStyle(.bordered)
+                        Button("+30") { stockAtual = min(max(stockAtual, 0) + 30, 9999) }
+                            .buttonStyle(.bordered)
+                    }
+                    HStack {
+                        Text("Stock mínimo de aviso")
+                        Spacer()
+                        TextField("20", value: $stockMinimo, format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
+                    Stepper("Ajustar mínimo: \(stockMinimo)", value: $stockMinimo, in: 0...99999)
+                    Stepper("Unidades por toma: \(quantidadePorToma)", value: $quantidadePorToma, in: 1...20)
+                }
+            } header: {
+                Text("Stock")
+            } footer: {
+                if controlarStock {
+                    Text("Avisa quando o stock for \(stockMinimo) ou menos (por defeito 20; pode usar qualquer valor). Cada toma marcada como Tomada desconta \(quantidadePorToma) do stock; se desfizer a toma, a unidade volta.")
                 }
             }
 
@@ -146,7 +195,12 @@ struct MedicationFormView: View {
         if medication == nil { context.insert(med) }
 
         med.name = name.trimmingCharacters(in: .whitespaces)
+        med.generico = generico.trimmingCharacters(in: .whitespaces)
         med.dosage = dosage.trimmingCharacters(in: .whitespaces)
+        med.controlarStock = controlarStock
+        med.stockAtual = max(stockAtual, 0)
+        med.stockMinimoAlerta = min(max(stockMinimo, 0), 99999)
+        med.quantidadePorToma = max(quantidadePorToma, 1)
         med.notes = notes.trimmingCharacters(in: .whitespaces)
         med.kind = kind
         med.timesOfDay = Array(Set(times.map(\.minutes))).sorted()
@@ -157,6 +211,7 @@ struct MedicationFormView: View {
         if medication != nil, isActive, !med.isActive { med.lastReconciledAt = .now }
         med.isActive = isActive
         try? context.save()
+        if !med.stockBaixo { NotificationManager.shared.clearStockAlert(for: med.id) }
 
         Task {
             if NotificationManager.shared.authorization == .notDetermined {

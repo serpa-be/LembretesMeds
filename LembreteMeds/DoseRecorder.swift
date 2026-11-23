@@ -12,17 +12,53 @@ enum DoseRecorder {
         return try? context.fetch(d).first
     }
 
+    static func medication(id: UUID, in context: ModelContext) -> Medication? {
+        var d = FetchDescriptor<Medication>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return try? context.fetch(d).first
+    }
+
+    /// Desconta stock numa toma nova. Devolve true se acabou de atingir o limite de aviso.
+    private static func deductStock(for med: Medication, entry: DoseLog) -> Bool {
+        guard med.controlarStock else { entry.stockDeduzido = 0; return false }
+        let before = med.stockAtual
+        let after = max(before - max(med.quantidadePorToma, 1), 0)
+        entry.stockDeduzido = before - after
+        med.stockAtual = after
+        let crossedLimit = before > med.stockMinimoAlerta && after <= med.stockMinimoAlerta
+        let justRanOut = after == 0 && before > 0
+        return crossedLimit || justRanOut
+    }
+
+    private static func restoreStock(for med: Medication, entry: DoseLog) {
+        guard med.controlarStock, entry.stockDeduzido > 0 else { return }
+        med.stockAtual += entry.stockDeduzido
+        entry.stockDeduzido = 0
+        if !med.stockBaixo { NotificationManager.shared.clearStockAlert(for: med.id) }
+    }
+
     static func apply(_ status: DoseStatus, to med: Medication, scheduledDate: Date,
                       snoozeMinutes: Int = 10, context: ModelContext) {
         let entry: DoseLog
+        let wasTaken: Bool
         if let existing = log(for: med.id, at: scheduledDate, in: context) {
             entry = existing
+            wasTaken = existing.status == .taken
         } else {
             entry = DoseLog(medicationID: med.id, medicationName: med.name, dosage: med.dosage,
                             scheduledDate: scheduledDate, status: status)
             context.insert(entry)
+            wasTaken = false
         }
         entry.status = status
+
+        // Stock: só mexe quando a toma passa a "tomada" (ou deixa de ser), nunca duas vezes.
+        var lowStockReached = false
+        if status == .taken && !wasTaken {
+            lowStockReached = deductStock(for: med, entry: entry)
+        } else if status != .taken && wasTaken {
+            restoreStock(for: med, entry: entry)
+        }
         switch status {
         case .taken, .skipped:
             entry.actionDate = .now
@@ -40,10 +76,14 @@ enum DoseRecorder {
         if status == .snoozed {
             manager.scheduleSnooze(for: med, scheduledDate: scheduledDate, minutes: snoozeMinutes)
         }
+        if lowStockReached { manager.notifyLowStock(for: med) }
     }
 
     static func undo(medicationID: UUID, scheduledDate: Date, context: ModelContext) {
         if let entry = log(for: medicationID, at: scheduledDate, in: context) {
+            if entry.status == .taken, let med = medication(id: medicationID, in: context) {
+                restoreStock(for: med, entry: entry)
+            }
             context.delete(entry)
             try? context.save()
         }

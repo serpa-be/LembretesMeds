@@ -13,12 +13,16 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     private let maxScheduled = 60   // o iOS aceita 64; sobram 4 para sonecas
 
     var authorization: UNAuthorizationStatus = .notDetermined
+    var soundSetting: UNNotificationSetting = .notSupported
     @ObservationIgnored private var container: ModelContainer?
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
 
     var isAuthorized: Bool {
         [.authorized, .provisional, .ephemeral].contains(authorization)
     }
+
+    /// Notificações permitidas, mas com o som desligado nas Definições do iOS.
+    var soundDisabled: Bool { isAuthorized && soundSetting == .disabled }
 
     var snoozeMinutes: Int {
         let v = UserDefaults.standard.integer(forKey: "snoozeMinutes")
@@ -46,7 +50,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func refreshAuthorization() async {
-        authorization = await center.notificationSettings().authorizationStatus
+        let settings = await center.notificationSettings()
+        authorization = settings.authorizationStatus
+        soundSetting = settings.soundSetting
     }
 
     func requestAuthorization() async {
@@ -110,6 +116,39 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             identifier: "snooze-\(Self.slotKey(med.id, scheduledDate))",
             content: makeContent(for: med, scheduledDate: scheduledDate),
             trigger: trigger)
+        center.add(request) { _ in }
+    }
+
+    // MARK: - Stock e teste
+
+    func notifyLowStock(for med: Medication) {
+        let c = UNMutableNotificationContent()
+        c.title = med.stockEsgotado ? "\(med.name): sem stock" : "\(med.name) está a acabar"
+        c.body = med.stockEsgotado
+            ? "Já não restam unidades. Reponha o medicamento."
+            : "Restam \(med.stockAtual) unidades. Está na altura de repor."
+        c.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "stock-\(med.id.uuidString)", content: c,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))
+        center.add(request) { _ in }
+    }
+
+    func clearStockAlert(for medicationID: UUID) {
+        let ids = ["stock-\(medicationID.uuidString)"]
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
+    /// Alerta de teste daqui a 5 segundos, para verificar o som.
+    func scheduleTest() {
+        let c = UNMutableNotificationContent()
+        c.title = "Teste de alerta"
+        c.body = "Se ouviu o som, os lembretes estão a funcionar."
+        c.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "test-alert", content: c,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false))
         center.add(request) { _ in }
     }
 

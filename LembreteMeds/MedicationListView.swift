@@ -17,10 +17,17 @@ struct MedicationListView: View {
                     }
                     .onDelete { offsets in toDelete = offsets.first.map { meds[$0] } }
                 }
-                Section("Definições") {
+                Section {
                     Picker("Tempo de soneca", selection: $snoozeMinutes) {
                         ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) minutos").tag($0) }
                     }
+                    Button("Testar alerta com som (5 s)", systemImage: "bell.and.waves.left.and.right") {
+                        NotificationManager.shared.scheduleTest()
+                    }
+                } header: {
+                    Text("Definições")
+                } footer: {
+                    Text("Depois de tocar em Testar, bloqueie o ecrã. As notificações respeitam o interruptor lateral de silêncio do iPhone.")
                 }
             }
             .overlay {
@@ -76,10 +83,19 @@ struct MedicationRow: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(med.name).font(.headline)
+                    if !med.generico.isEmpty {
+                        Text(med.generico).font(.subheadline).italic().foregroundStyle(.secondary)
+                    }
                     if !med.dosage.isEmpty {
                         Text(med.dosage).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Text(med.scheduleSummary).font(.caption).foregroundStyle(.secondary)
+                    if med.controlarStock {
+                        Label(med.stockBaixo ? med.stockTexto : "Stock: \(med.stockAtual)",
+                              systemImage: med.stockBaixo ? "exclamationmark.triangle.fill" : "shippingbox")
+                            .font(.caption.bold())
+                            .foregroundStyle(med.stockEsgotado ? .red : (med.stockBaixo ? .orange : .secondary))
+                    }
                 }
                 .opacity(med.isActive ? 1 : 0.5)
             }
@@ -95,5 +111,17 @@ struct MedicationRow: View {
             .labelsHidden()
             .fixedSize()
         }
+        .swipeActions(edge: .leading) {
+            if med.controlarStock {
+                Button("+20") { refill(20) }.tint(.blue)
+                Button("+30") { refill(30) }.tint(.indigo)
+            }
+        }
+    }
+
+    private func refill(_ amount: Int) {
+        med.stockAtual += amount
+        try? context.save()
+        if !med.stockBaixo { NotificationManager.shared.clearStockAlert(for: med.id) }
     }
 }

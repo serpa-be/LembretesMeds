@@ -139,6 +139,12 @@ struct TodayView: View {
         Task { await NotificationManager.shared.rescheduleAll() }
     }
 
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+    }
+
     @ViewBuilder private var permissionBanner: some View {
         switch notifications.authorization {
         case .notDetermined:
@@ -157,17 +163,21 @@ struct TodayView: View {
             }
         case .denied:
             Section {
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                } label: {
+                Button(action: openSettings) {
                     Label("Notificações desativadas. Abrir Definições", systemImage: "bell.slash")
                         .foregroundStyle(.red)
                 }
             }
         default:
-            EmptyView()
+            if notifications.soundDisabled {
+                Section {
+                    Button(action: openSettings) {
+                        Label("O som das notificações está desligado. Abrir Definições",
+                              systemImage: "speaker.slash")
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
         }
     }
 }
@@ -194,12 +204,21 @@ struct DoseRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.medication.name).font(.headline)
+                if !item.medication.generico.isEmpty {
+                    Text(item.medication.generico)
+                        .font(.subheadline).italic().foregroundStyle(.secondary)
+                }
                 let detail = [item.medication.dosage, item.medication.notes]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 if !detail.isEmpty {
                     Text(detail).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Text(statusText(state)).font(.caption.bold()).foregroundStyle(state.color)
+                if item.medication.stockBaixo {
+                    Label(item.medication.stockTexto, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(item.medication.stockEsgotado ? .red : .orange)
+                }
             }
             Spacer()
             Text(item.scheduledDate, format: .dateTime.hour().minute())
