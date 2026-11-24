@@ -208,7 +208,7 @@ struct DoseRow: View {
                     Text(item.medication.generico)
                         .font(.subheadline).italic().foregroundStyle(.secondary)
                 }
-                let detail = [item.medication.dosage, item.medication.notes]
+                let detail = [item.medication.doseTexto, item.medication.notes]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 if !detail.isEmpty {
                     Text(detail).font(.subheadline).foregroundStyle(.secondary)

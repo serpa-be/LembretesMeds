@@ -48,9 +48,52 @@ final class Medication {
     var quantidadePorToma: Int = 1
     var quantidadeReposicao: Int = 20   // unidades somadas a cada clique em "Repor"
 
-    var stockBaixo: Bool { controlarStock && stockAtual <= stockMinimoAlerta }
-    var stockEsgotado: Bool { controlarStock && stockAtual <= 0 }
-    var stockTexto: String { stockEsgotado ? "Sem stock" : "Stock baixo: \(stockAtual)" }
+    // --- v1.2: dose e stock em comprimidos (decimais). Valores por defeito na declaração. ---
+    // Os campos antigos `dosage` (texto), `stockAtual` e `quantidadePorToma` (inteiros) são
+    // mantidos só por compatibilidade com os dados já gravados; a app passa a usar os novos.
+    var comprimidosPorToma: Double = 1
+    var stockComprimidos: Double = 0
+    var migradoComprimidos: Bool = false
+
+    var doseTexto: String { Self.comprimidosTexto(comprimidosPorToma) }
+    var stockBaixo: Bool { controlarStock && stockComprimidos <= Double(stockMinimoAlerta) }
+    var stockEsgotado: Bool { controlarStock && stockComprimidos <= 0 }
+    var stockTexto: String {
+        stockEsgotado ? "Sem stock" : "Stock baixo: \(Self.comprimidosTexto(stockComprimidos))"
+    }
+
+    // MARK: - Números
+
+    static func arredondar(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+
+    static func formatarNumero(_ v: Double) -> String {
+        v.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
+    }
+
+    static func comprimidosTexto(_ v: Double) -> String {
+        abs(v - 1) < 0.0001 ? "1 comprimido" : "\(formatarNumero(v)) comprimidos"
+    }
+
+    /// Aceita "0,5" e "0.5".
+    static func parseNumero(_ s: String) -> Double? {
+        let t = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard !t.isEmpty, let v = Double(t), v.isFinite, v >= 0 else { return nil }
+        return v
+    }
+
+    /// Migração única: converte stock e unidades por toma antigos (inteiros) para comprimidos.
+    @MainActor
+    static func migrarLegacy(in context: ModelContext) {
+        let meds = (try? context.fetch(FetchDescriptor<Medication>())) ?? []
+        var changed = false
+        for med in meds where !med.migradoComprimidos {
+            med.stockComprimidos = Double(max(med.stockAtual, 0))
+            med.comprimidosPorToma = Double(max(med.quantidadePorToma, 1))
+            med.migradoComprimidos = true
+            changed = true
+        }
+        if changed { try? context.save() }
+    }
 
     var kind: ScheduleKind {
         get { ScheduleKind(rawValue: kindRaw) ?? .daily }
@@ -74,6 +117,7 @@ final class Medication {
         self.intervalDays = intervalDays
         self.startDate = startDate
         self.lastReconciledAt = .now
+        self.migradoComprimidos = true
     }
 
     // MARK: - Cálculo das tomas
@@ -152,7 +196,8 @@ final class DoseLog {
     var actionDate: Date?
     var snoozedUntil: Date?
     var snoozeCount: Int
-    var stockDeduzido: Int = 0   // v1.1: unidades descontadas nesta toma (para desfazer com exatidão)
+    var stockDeduzido: Int = 0   // v1.1 (legado, inteiros)
+    var stockDeduzidoComprimidos: Double = 0   // v1.2: comprimidos descontados nesta toma
 
     var status: DoseStatus {
         get { DoseStatus(rawValue: statusRaw) ?? .missed }

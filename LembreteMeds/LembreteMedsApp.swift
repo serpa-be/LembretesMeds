@@ -12,6 +12,8 @@ struct LembreteMedsApp: App {
         } catch {
             fatalError("Não foi possível criar a base de dados: \(error)")
         }
+        // Converte dados antigos (v1.0/v1.1) para comprimidos; corre só uma vez por medicamento.
+        Medication.migrarLegacy(in: container.mainContext)
         NotificationManager.shared.configure(container: container)
     }
 

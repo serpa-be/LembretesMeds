@@ -125,8 +125,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let c = UNMutableNotificationContent()
         c.title = med.stockEsgotado ? "\(med.name): sem stock" : "\(med.name) está a acabar"
         c.body = med.stockEsgotado
-            ? "Já não restam unidades. Reponha o medicamento."
-            : "Restam \(med.stockAtual) unidades. Está na altura de repor."
+            ? "Já não restam comprimidos. Reponha o medicamento."
+            : "Restam \(Medication.comprimidosTexto(med.stockComprimidos)). Está na altura de repor."
         c.sound = .default
         let request = UNNotificationRequest(
             identifier: "stock-\(med.id.uuidString)", content: c,
@@ -162,7 +162,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     private func makeContent(for med: Medication, scheduledDate: Date) -> UNMutableNotificationContent {
         let c = UNMutableNotificationContent()
         c.title = "Hora de tomar \(med.name)"
-        c.body = [med.dosage, med.notes].filter { !$0.isEmpty }.joined(separator: " · ")
+        c.body = [med.doseTexto, med.notes].filter { !$0.isEmpty }.joined(separator: " · ")
         c.sound = .default
         c.categoryIdentifier = Self.categoryID
         c.interruptionLevel = .timeSensitive

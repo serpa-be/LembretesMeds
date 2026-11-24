@@ -86,12 +86,10 @@ struct MedicationRow: View {
                     if !med.generico.isEmpty {
                         Text(med.generico).font(.subheadline).italic().foregroundStyle(.secondary)
                     }
-                    if !med.dosage.isEmpty {
-                        Text(med.dosage).font(.subheadline).foregroundStyle(.secondary)
-                    }
+                    Text(med.doseTexto).font(.subheadline).foregroundStyle(.secondary)
                     Text(med.scheduleSummary).font(.caption).foregroundStyle(.secondary)
                     if med.controlarStock {
-                        Label(med.stockBaixo ? med.stockTexto : "Stock: \(med.stockAtual)",
+                        Label(med.stockBaixo ? med.stockTexto : "Stock: \(Medication.comprimidosTexto(med.stockComprimidos))",
                               systemImage: med.stockBaixo ? "exclamationmark.triangle.fill" : "shippingbox")
                             .font(.caption.bold())
                             .foregroundStyle(med.stockEsgotado ? .red : (med.stockBaixo ? .orange : .secondary))
@@ -122,7 +120,7 @@ struct MedicationRow: View {
     }
 
     private func refill(_ amount: Int) {
-        med.stockAtual += amount
+        med.stockComprimidos = Medication.arredondar(med.stockComprimidos + Double(amount))
         try? context.save()
         if !med.stockBaixo { NotificationManager.shared.clearStockAlert(for: med.id) }
     }

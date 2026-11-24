@@ -18,22 +18,32 @@ enum DoseRecorder {
         return try? context.fetch(d).first
     }
 
-    /// Desconta stock numa toma nova. Devolve true se acabou de atingir o limite de aviso.
+    /// Desconta os comprimidos da toma (valor da dosagem). Devolve true se acabou de atingir o limite de aviso.
     private static func deductStock(for med: Medication, entry: DoseLog) -> Bool {
-        guard med.controlarStock else { entry.stockDeduzido = 0; return false }
-        let before = med.stockAtual
-        let after = max(before - max(med.quantidadePorToma, 1), 0)
-        entry.stockDeduzido = before - after
-        med.stockAtual = after
-        let crossedLimit = before > med.stockMinimoAlerta && after <= med.stockMinimoAlerta
-        let justRanOut = after == 0 && before > 0
+        guard med.controlarStock else {
+            entry.stockDeduzido = 0
+            entry.stockDeduzidoComprimidos = 0
+            return false
+        }
+        let before = med.stockComprimidos
+        let after = Medication.arredondar(max(before - max(med.comprimidosPorToma, 0), 0))
+        entry.stockDeduzido = 0
+        entry.stockDeduzidoComprimidos = Medication.arredondar(before - after)
+        med.stockComprimidos = after
+        let limit = Double(med.stockMinimoAlerta)
+        let crossedLimit = before > limit && after <= limit
+        let justRanOut = after <= 0 && before > 0
         return crossedLimit || justRanOut
     }
 
     private static func restoreStock(for med: Medication, entry: DoseLog) {
-        guard med.controlarStock, entry.stockDeduzido > 0 else { return }
-        med.stockAtual += entry.stockDeduzido
+        // Compatível com tomas registadas na v1.1 (campo antigo, em unidades inteiras).
+        let amount = entry.stockDeduzidoComprimidos > 0
+            ? entry.stockDeduzidoComprimidos : Double(entry.stockDeduzido)
+        guard med.controlarStock, amount > 0 else { return }
+        med.stockComprimidos = Medication.arredondar(med.stockComprimidos + amount)
         entry.stockDeduzido = 0
+        entry.stockDeduzidoComprimidos = 0
         if !med.stockBaixo { NotificationManager.shared.clearStockAlert(for: med.id) }
     }
 
@@ -45,7 +55,7 @@ enum DoseRecorder {
             entry = existing
             wasTaken = existing.status == .taken
         } else {
-            entry = DoseLog(medicationID: med.id, medicationName: med.name, dosage: med.dosage,
+            entry = DoseLog(medicationID: med.id, medicationName: med.name, dosage: med.doseTexto,
                             scheduledDate: scheduledDate, status: status)
             context.insert(entry)
             wasTaken = false
@@ -59,6 +69,7 @@ enum DoseRecorder {
         } else if status != .taken && wasTaken {
             restoreStock(for: med, entry: entry)
         }
+
         switch status {
         case .taken, .skipped:
             entry.actionDate = .now
@@ -104,7 +115,7 @@ enum DoseRecorder {
             let known = Set(existing.map(\.scheduledDate))
             for date in med.occurrences(in: from..<cutoff) where !known.contains(date) {
                 context.insert(DoseLog(medicationID: med.id, medicationName: med.name,
-                                       dosage: med.dosage, scheduledDate: date, status: .missed))
+                                       dosage: med.doseTexto, scheduledDate: date, status: .missed))
             }
             med.lastReconciledAt = cutoff
         }

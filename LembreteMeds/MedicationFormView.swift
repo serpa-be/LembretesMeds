@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct TimeEntry: Identifiable {
     let id = UUID()
@@ -22,13 +23,13 @@ struct MedicationFormView: View {
 
     @State private var name = ""
     @State private var generico = ""
-    @State private var dosage = ""
     @State private var notes = ""
+    // Campos numéricos em texto: só se convertem ao guardar (evita perder a última edição).
+    @State private var comprimidosTexto = "1"
+    @State private var stockTexto = "0"
+    @State private var minimoTexto = "20"
+    @State private var reposicaoTexto = "20"
     @State private var controlarStock = false
-    @State private var stockAtual = 0
-    @State private var stockMinimo = 20
-    @State private var quantidadePorToma = 1
-    @State private var quantidadeReposicao = 20
     @State private var kind: ScheduleKind = .daily
     @State private var times: [TimeEntry] = [TimeEntry(minutes: 8 * 60)]
     @State private var weekdays: Set<Int> = [2, 3, 4, 5, 6]
@@ -42,13 +43,12 @@ struct MedicationFormView: View {
         guard let m = medication else { return }
         _name = State(initialValue: m.name)
         _generico = State(initialValue: m.generico)
-        _dosage = State(initialValue: m.dosage)
         _notes = State(initialValue: m.notes)
+        _comprimidosTexto = State(initialValue: Medication.formatarNumero(m.comprimidosPorToma))
+        _stockTexto = State(initialValue: Medication.formatarNumero(m.stockComprimidos))
+        _minimoTexto = State(initialValue: String(m.stockMinimoAlerta))
+        _reposicaoTexto = State(initialValue: String(m.quantidadeReposicao))
         _controlarStock = State(initialValue: m.controlarStock)
-        _stockAtual = State(initialValue: m.stockAtual)
-        _stockMinimo = State(initialValue: m.stockMinimoAlerta)
-        _quantidadePorToma = State(initialValue: m.quantidadePorToma)
-        _quantidadeReposicao = State(initialValue: m.quantidadeReposicao)
         _kind = State(initialValue: m.kind)
         _times = State(initialValue: m.timesOfDay.isEmpty
                        ? [TimeEntry(minutes: 8 * 60)]
@@ -60,13 +60,31 @@ struct MedicationFormView: View {
         _isActive = State(initialValue: m.isActive)
     }
 
+    // MARK: - Valores convertidos
+
+    private var comprimidos: Double? {
+        guard let v = Medication.parseNumero(comprimidosTexto), v > 0 else { return nil }
+        return Medication.arredondar(v)
+    }
+    private var stockValor: Double { Medication.arredondar(Medication.parseNumero(stockTexto) ?? 0) }
+    private var minimoValor: Int { Int(min(Medication.parseNumero(minimoTexto) ?? 20, 99999)) }
+    private var reposicaoValor: Int { max(Int(min(Medication.parseNumero(reposicaoTexto) ?? 20, 99999)), 1) }
+
     var body: some View {
         Form {
-            Section("Medicamento") {
+            Section {
                 TextField("Nome (ex.: Brufen)", text: $name)
                 TextField("Genérico (opcional, ex.: Ibuprofeno)", text: $generico)
-                TextField("Dosagem (ex.: 500 mg)", text: $dosage)
+                campoNumerico("Comprimidos por toma", texto: $comprimidosTexto, teclado: .decimalPad)
                 TextField("Notas (ex.: após as refeições)", text: $notes, axis: .vertical)
+            } header: {
+                Text("Medicamento")
+            } footer: {
+                if comprimidos == nil {
+                    Text("Indique um número de comprimidos maior que 0.").foregroundStyle(.red)
+                } else {
+                    Text("Pode usar decimais, por exemplo 0,5 ou 1,5 comprimidos.")
+                }
             }
 
             Section("Frequência") {
@@ -112,44 +130,26 @@ struct MedicationFormView: View {
             Section {
                 Toggle("Controlar stock", isOn: $controlarStock)
                 if controlarStock {
-                    HStack {
-                        Text("Stock atual")
-                        Spacer()
-                        TextField("0", value: $stockAtual, format: .number)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
-                    }
+                    campoNumerico("Stock atual (comprimidos)", texto: $stockTexto, teclado: .decimalPad)
                     Button {
-                        stockAtual = min(max(stockAtual, 0) + max(quantidadeReposicao, 1), 99999)
+                        stockTexto = Medication.formatarNumero(min(stockValor + Double(reposicaoValor), 999_999))
                     } label: {
-                        Label("Repor +\(max(quantidadeReposicao, 1))", systemImage: "plus.circle.fill")
+                        Label("Repor +\(reposicaoValor)", systemImage: "plus.circle.fill")
                     }
+                    campoNumerico("Quantidade a repor", texto: $reposicaoTexto, teclado: .numberPad)
+                    campoNumerico("Stock mínimo de aviso", texto: $minimoTexto, teclado: .numberPad)
                     HStack {
-                        Text("Quantidade a repor")
+                        Text("Desconto por toma")
                         Spacer()
-                        TextField("20", value: $quantidadeReposicao, format: .number)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
+                        Text(Medication.comprimidosTexto(comprimidos ?? 0))
+                            .foregroundStyle(.secondary)
                     }
-                    Stepper("Ajustar reposição: \(quantidadeReposicao)", value: $quantidadeReposicao, in: 1...99999)
-                    HStack {
-                        Text("Stock mínimo de aviso")
-                        Spacer()
-                        TextField("20", value: $stockMinimo, format: .number)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
-                    }
-                    Stepper("Ajustar mínimo: \(stockMinimo)", value: $stockMinimo, in: 0...99999)
-                    Stepper("Unidades por toma: \(quantidadePorToma)", value: $quantidadePorToma, in: 1...20)
                 }
             } header: {
                 Text("Stock")
             } footer: {
                 if controlarStock {
-                    Text("Avisa quando o stock for \(stockMinimo) ou menos (por defeito 20; pode usar qualquer valor). Cada toma marcada como Tomada desconta \(quantidadePorToma) do stock; se desfizer a toma, a unidade volta.")
+                    Text("O stock é em comprimidos. Cada toma marcada como Tomada desconta o valor de «Comprimidos por toma». Se desfizer a toma, os comprimidos voltam. Avisa quando restarem \(minimoValor) ou menos (por defeito 20).")
                 }
             }
 
@@ -166,11 +166,33 @@ struct MedicationFormView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Guardar", action: save).disabled(!canSave)
             }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Concluído") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                    to: nil, from: nil, for: nil)
+                }
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func campoNumerico(_ titulo: String, texto: Binding<String>,
+                               teclado: UIKeyboardType) -> some View {
+        HStack {
+            Text(titulo)
+            Spacer()
+            TextField("0", text: texto)
+                .keyboardType(teclado)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 90)
         }
     }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
+        && comprimidos != nil
         && (kind != .weekdays || !weekdays.isEmpty)
     }
 
@@ -190,6 +212,7 @@ struct MedicationFormView: View {
     }
 
     private func save() {
+        guard let dose = comprimidos else { return }
         if medication?.isActive == true { DoseRecorder.reconcileMissed(context: context) }
 
         let anchor: Date
@@ -204,12 +227,13 @@ struct MedicationFormView: View {
 
         med.name = name.trimmingCharacters(in: .whitespaces)
         med.generico = generico.trimmingCharacters(in: .whitespaces)
-        med.dosage = dosage.trimmingCharacters(in: .whitespaces)
+        med.comprimidosPorToma = dose
+        med.dosage = med.doseTexto          // campo antigo mantido em sincronia
         med.controlarStock = controlarStock
-        med.stockAtual = max(stockAtual, 0)
-        med.stockMinimoAlerta = min(max(stockMinimo, 0), 99999)
-        med.quantidadePorToma = max(quantidadePorToma, 1)
-        med.quantidadeReposicao = min(max(quantidadeReposicao, 1), 99999)
+        med.stockComprimidos = max(stockValor, 0)
+        med.stockMinimoAlerta = max(minimoValor, 0)
+        med.quantidadeReposicao = reposicaoValor
+        med.migradoComprimidos = true
         med.notes = notes.trimmingCharacters(in: .whitespaces)
         med.kind = kind
         med.timesOfDay = Array(Set(times.map(\.minutes))).sorted()
