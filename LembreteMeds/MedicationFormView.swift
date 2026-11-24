@@ -28,6 +28,7 @@ struct MedicationFormView: View {
     @State private var stockAtual = 0
     @State private var stockMinimo = 20
     @State private var quantidadePorToma = 1
+    @State private var quantidadeReposicao = 20
     @State private var kind: ScheduleKind = .daily
     @State private var times: [TimeEntry] = [TimeEntry(minutes: 8 * 60)]
     @State private var weekdays: Set<Int> = [2, 3, 4, 5, 6]
@@ -47,6 +48,7 @@ struct MedicationFormView: View {
         _stockAtual = State(initialValue: m.stockAtual)
         _stockMinimo = State(initialValue: m.stockMinimoAlerta)
         _quantidadePorToma = State(initialValue: m.quantidadePorToma)
+        _quantidadeReposicao = State(initialValue: m.quantidadeReposicao)
         _kind = State(initialValue: m.kind)
         _times = State(initialValue: m.timesOfDay.isEmpty
                        ? [TimeEntry(minutes: 8 * 60)]
@@ -118,14 +120,20 @@ struct MedicationFormView: View {
                             .multilineTextAlignment(.trailing)
                             .frame(width: 90)
                     }
-                    HStack {
-                        Text("Repor")
-                        Spacer()
-                        Button("+20") { stockAtual = min(max(stockAtual, 0) + 20, 9999) }
-                            .buttonStyle(.bordered)
-                        Button("+30") { stockAtual = min(max(stockAtual, 0) + 30, 9999) }
-                            .buttonStyle(.bordered)
+                    Button {
+                        stockAtual = min(max(stockAtual, 0) + max(quantidadeReposicao, 1), 99999)
+                    } label: {
+                        Label("Repor +\(max(quantidadeReposicao, 1))", systemImage: "plus.circle.fill")
                     }
+                    HStack {
+                        Text("Quantidade a repor")
+                        Spacer()
+                        TextField("20", value: $quantidadeReposicao, format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
+                    Stepper("Ajustar reposição: \(quantidadeReposicao)", value: $quantidadeReposicao, in: 1...99999)
                     HStack {
                         Text("Stock mínimo de aviso")
                         Spacer()
@@ -201,6 +209,7 @@ struct MedicationFormView: View {
         med.stockAtual = max(stockAtual, 0)
         med.stockMinimoAlerta = min(max(stockMinimo, 0), 99999)
         med.quantidadePorToma = max(quantidadePorToma, 1)
+        med.quantidadeReposicao = min(max(quantidadeReposicao, 1), 99999)
         med.notes = notes.trimmingCharacters(in: .whitespaces)
         med.kind = kind
         med.timesOfDay = Array(Set(times.map(\.minutes))).sorted()

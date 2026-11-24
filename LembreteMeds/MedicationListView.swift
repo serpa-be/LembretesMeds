@@ -113,8 +113,10 @@ struct MedicationRow: View {
         }
         .swipeActions(edge: .leading) {
             if med.controlarStock {
-                Button("+20") { refill(20) }.tint(.blue)
-                Button("+30") { refill(30) }.tint(.indigo)
+                Button("Repor +\(max(med.quantidadeReposicao, 1))", systemImage: "plus.circle") {
+                    refill(max(med.quantidadeReposicao, 1))
+                }
+                .tint(.blue)
             }
         }
     }

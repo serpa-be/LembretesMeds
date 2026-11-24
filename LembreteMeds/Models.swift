@@ -46,6 +46,7 @@ final class Medication {
     var stockAtual: Int = 0
     var stockMinimoAlerta: Int = 20
     var quantidadePorToma: Int = 1
+    var quantidadeReposicao: Int = 20   // unidades somadas a cada clique em "Repor"
 
     var stockBaixo: Bool { controlarStock && stockAtual <= stockMinimoAlerta }
     var stockEsgotado: Bool { controlarStock && stockAtual <= 0 }
