@@ -1,4 +1,6 @@
-build/
-*.xcodeproj
 .DS_Store
-xcuserdata/
+# Chaves e segredos: nunca no repositório
+SEGREDOS*
+*.keystore
+*.jks
+_to_delete/

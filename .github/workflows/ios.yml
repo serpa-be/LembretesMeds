@@ -4,10 +4,16 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
 
 jobs:
   build:
     runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
     steps:
       - uses: actions/checkout@v4
 
@@ -37,4 +43,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: LembreteMeds-ipa
-          path: LembreteMeds.ipa
+          path: ios/LembreteMeds.ipa

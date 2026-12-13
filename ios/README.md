@@ -2,7 +2,7 @@
 
 ## Parte 1 – Compilar na nuvem (GitHub, grátis)
 1. Crie conta em https://github.com e depois um repositório novo (público = minutos grátis ilimitados).
-2. Carregue TODO o conteúdo desta pasta (incluindo a pasta oculta `.github`):
+2. Carregue o repositório inteiro (pastas `ios`, `android` e a oculta `.github`):
    - No site: "uploading an existing file" e arraste a pasta inteira;
    - ou com Git: `git init`, `git add .`, `git commit -m inicio`, `git remote add origin <url>`, `git push -u origin main`.
    (Garanta que o ramo se chama `main`.)
